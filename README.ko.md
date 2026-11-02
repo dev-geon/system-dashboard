@@ -80,7 +80,7 @@ codex plugin add system-dashboard@system-dashboard
 /plugin install system-dashboard@system-dashboard
 ```
 
-따로 설정할 것은 없습니다. 스크립트는 Python 표준 라이브러리만 씁니다. 화면은 Mermaid와 Pretendard를 CDN에서 불러오고, 오프라인이면 Mermaid 원본을 보여 주며 그 사실을 화면에 적습니다.
+따로 설정할 것은 없습니다. 스크립트는 Python 표준 라이브러리만 씁니다. 빌드는 기본으로 헤드리스 크로미엄 브라우저(Edge·Chrome·Chromium 중 설치된 것)로 다이어그램을 미리 그려 SVG 로 넣으므로, 스크립트와 CDN 을 막는 곳(Teams 미리보기·메일 첨부)에서도 그림이 보입니다. 이런 정적 페이지는 밝은 테마로 고정됩니다. 브라우저가 없으면 열 때 CDN 에서 Mermaid 를 불러오는 동적 페이지로 만듭니다(`--dynamic` 으로 강제, `--browser <경로>` 나 `SYSTEM_DASHBOARD_BROWSER` 로 브라우저 지정).
 
 ## 사용법
 

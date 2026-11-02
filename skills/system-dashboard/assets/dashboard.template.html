@@ -15,8 +15,9 @@
   --mono:ui-monospace,SFMono-Regular,Menlo,Consolas,monospace;
   color-scheme:light;
 }
+/* 정적 빌드(html[data-static]) 는 그림 색이 밝은 테마로 박혀 있어 밝은 테마로 고정한다 */
 @media (prefers-color-scheme: dark){
-  :root{
+  :root:not([data-static]){
     --brand:#4C8DF6; --brand-fill:#1F6FEB; --on-brand:#FFFFFF;
     --bg:#0E1520; --surface:#152031; --ink:#E4EAF2; --muted:#94A3B6;
     --line:#26354A; --node:#1A2B44; --warn:#D9A441;
@@ -24,6 +25,8 @@
   }
 }
 *{box-sizing:border-box}
+/* 정적 빌드를 스크립트 없는 뷰어로 열면 탭이 동작하지 않아 관점이 차례로 쌓인다 — 사이를 구분선으로 가른다 */
+:root[data-static] .panel+.panel{border-top:1px dashed var(--line);margin-top:20px;padding-top:20px}
 html{-webkit-text-size-adjust:100%}
 body{margin:0;background:var(--bg);color:var(--ink);font-family:var(--font);font-size:15px;line-height:1.6;word-break:keep-all;overflow-wrap:anywhere}
 a{color:var(--brand)}
@@ -564,6 +567,7 @@ function drawArch(root) {
     e.lel.style.left = e.lx + "px";
     e.lel.style.top = e.ly + "px";
   });
+  canvas.dataset.w = String(Math.round(cr.width));   // 정적 빌드가 이 폭으로 그림을 고정한다
 }
 document.querySelectorAll(".arch").forEach((root) => {
   const redraw = () => drawArch(root);
@@ -574,13 +578,17 @@ document.querySelectorAll(".arch").forEach((root) => {
 });
 
 select(current);
-try {
-  const { default: mermaid } = await import(MERMAID_URL);
-  await render(mermaid);
-  matchMedia("(prefers-color-scheme: dark)").addEventListener("change", () => render(mermaid));
-} catch (e) {
-  document.querySelectorAll(".dia-note").forEach((n) => { n.hidden = false; });
-  select(current);
+// 빌드 때 이미 그려 넣은 그림(정적 빌드)이면 mermaid.js 를 불러오지 않는다 — 스크립트·CDN 이 막힌 뷰어에서도 보인다
+const baked = blocks.length > 0 && blocks.every((el) => el.querySelector("svg"));
+if (!baked) {
+  try {
+    const { default: mermaid } = await import(MERMAID_URL);
+    await render(mermaid);
+    matchMedia("(prefers-color-scheme: dark)").addEventListener("change", () => render(mermaid));
+  } catch (e) {
+    document.querySelectorAll(".dia-note").forEach((n) => { n.hidden = false; });
+    select(current);
+  }
 }
 </script>
 </body>

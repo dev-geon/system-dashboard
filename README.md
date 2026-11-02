@@ -84,7 +84,7 @@ Start a new Codex task after installation so the bundled skill is discovered.
 /plugin install system-dashboard@system-dashboard
 ```
 
-No configuration is required. The scripts use only the Python standard library. The page loads Mermaid and Pretendard from a CDN; offline, the Mermaid source is shown with a note.
+No configuration is required. The scripts use only the Python standard library. By default the build pre-renders every diagram with a headless Chromium browser (Edge, Chrome or Chromium, whichever is installed) and inlines the SVG, so the page shows its diagrams even where scripts and CDNs are blocked (Teams previews, mail attachments); such a static page is pinned to the light theme. Without a browser the build falls back to a dynamic page that loads Mermaid from a CDN when opened (`--dynamic` forces this; `--browser <path>` or `SYSTEM_DASHBOARD_BROWSER` points at a browser).
 
 ## Usage
 

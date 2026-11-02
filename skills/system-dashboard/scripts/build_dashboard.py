@@ -1,8 +1,11 @@
 #!/usr/bin/env python3
 """dashboard.md → dashboard.html 빌더.
 
-사용:   python3 build_dashboard.py <dashboard.md> [-o <출력.html>] [--force]
+사용:   python3 build_dashboard.py <dashboard.md> [-o <출력.html>] [--force] [--dynamic] [--browser <실행 파일>]
         출력 경로를 안 주면 같은 폴더에 같은 이름의 .html 을 만든다.
+        기본은 정적 빌드 — 헤드리스 브라우저(Edge·Chrome·Chromium)로 그림을 미리 그려 HTML 안에 넣는다.
+        그러면 스크립트·CDN 을 막는 뷰어(Teams 미리보기·메일)에서도 그림이 보인다. 브라우저가 없으면
+        열 때 CDN 의 mermaid.js 로 그리는 동적 페이지를 만들고 그 사실을 알린다. --dynamic 은 처음부터 동적으로.
 종료:   0 = 빌드함 · 1 = 검사 FAIL 로 멈춤(--force 면 그래도 빌드) · 2 = 파일/인자 오류
 
 빌드 전에 check_diagrams.py 와 같은 검사를 돌린다. 화면 틀은 assets/dashboard.template.html,
@@ -12,8 +15,12 @@ from __future__ import annotations
 
 import html
 import json
+import os
 import re
+import shutil
+import subprocess
 import sys
+import tempfile
 from pathlib import Path
 from typing import List, Optional
 
@@ -460,6 +467,82 @@ def render(doc: Doc) -> str:
     return page
 
 
+BROWSERS = [
+    r"C:\Program Files (x86)\Microsoft\Edge\Application\msedge.exe",
+    r"C:\Program Files\Microsoft\Edge\Application\msedge.exe",
+    r"C:\Program Files\Google\Chrome\Application\chrome.exe",
+    r"C:\Program Files (x86)\Google\Chrome\Application\chrome.exe",
+    "/Applications/Microsoft Edge.app/Contents/MacOS/Microsoft Edge",
+    "/Applications/Google Chrome.app/Contents/MacOS/Google Chrome",
+    "/Applications/Chromium.app/Contents/MacOS/Chromium",
+]
+BROWSER_NAMES = ["msedge", "google-chrome", "google-chrome-stable", "chromium", "chromium-browser", "chrome"]
+
+
+def find_browser(explicit: Optional[str] = None) -> Optional[str]:
+    """정적 빌드에 쓸 크로미엄 계열 브라우저 — 인자 > 환경 변수 SYSTEM_DASHBOARD_BROWSER > 알려진 경로 > PATH."""
+    for cand in [explicit, os.environ.get("SYSTEM_DASHBOARD_BROWSER")]:
+        if cand:
+            return cand if Path(cand).is_file() else shutil.which(cand)
+    for p in BROWSERS:
+        if Path(p).is_file():
+            return p
+    for name in BROWSER_NAMES:
+        found = shutil.which(name)
+        if found:
+            return found
+    return None
+
+
+def _merge_style(tag: str, extra: str) -> str:
+    """태그 문자열의 style 속성에 extra 를 덧붙인다(없으면 만든다)."""
+    m = re.search(r'\sstyle="([^"]*)"', tag)
+    if m:
+        joined = (m.group(1).rstrip().rstrip(";") + ";" + extra) if m.group(1).strip() else extra
+        return tag[:m.start()] + f' style="{joined}"' + tag[m.end():]
+    return tag[:-1] + f' style="{extra}">'
+
+
+def freeze(dom: str) -> str:
+    """헤드리스 브라우저가 그린 DOM → 정적 페이지. 탭 패널의 hidden 을 풀어 스크립트가 없는 뷰어는 전부 차례로 보고,
+    구조도 칸은 그린 폭으로 고정해 선과 카드가 어긋나지 않게 한다."""
+    page = dom if dom.lstrip().lower().startswith("<!doctype") else "<!doctype html>\n" + dom
+    page = re.sub(r'(<div class="panel" role="tabpanel"[^>]*?)\s+hidden(?:="")?(?=[\s>])', r"\1", page)
+
+    def fix_canvas(m: "re.Match[str]") -> str:
+        tag = m.group(0)
+        w = re.search(r'data-w="(\d+)"', tag)
+        return _merge_style(tag, f"width:{w.group(1)}px;min-width:0") if w else tag
+    page = re.sub(r'<div class="arch-canvas[^"]*"[^>]*>', fix_canvas, page)
+    return page
+
+
+def prerender(page: str, browser: str, out_dir: Path) -> "tuple[Optional[str], str]":
+    """임시 파일로 저장한 동적 페이지를 헤드리스로 열어 mermaid 그림·구조도 선이 그려진 DOM 을 받는다.
+    돌려주는 값은 (정적 HTML 또는 None, 사람에게 보일 한 줄)."""
+    with tempfile.TemporaryDirectory(prefix="system-dashboard-") as tmp:
+        tmpd = Path(tmp)
+        src = tmpd / "page.html"
+        src.write_text(page.replace('<html lang="ko">', '<html lang="ko" data-static="1">', 1), encoding="utf-8")
+        cmd = [browser, "--headless=new", "--disable-gpu", "--no-first-run", "--disable-extensions",
+               "--hide-scrollbars", f"--user-data-dir={tmpd / 'profile'}", "--window-size=1400,900",
+               "--virtual-time-budget=30000", "--dump-dom", src.resolve().as_uri()]
+        if os.name != "nt" and hasattr(os, "geteuid") and os.geteuid() == 0:
+            cmd.insert(1, "--no-sandbox")
+        try:
+            r = subprocess.run(cmd, capture_output=True, timeout=180)
+        except (OSError, subprocess.TimeoutExpired) as e:
+            return None, f"헤드리스 브라우저 실행 실패({type(e).__name__}) — 동적 페이지로 만든다"
+        dom = r.stdout.decode("utf-8", errors="replace")
+        if "<html" not in dom:
+            return None, f"헤드리스 브라우저가 DOM 을 내지 않았다(rc={r.returncode}) — 동적 페이지로 만든다"
+        total = len(re.findall(r'<pre class="mermaid"', dom))
+        drawn = len(re.findall(r'<pre class="mermaid"[^>]*data-processed="true"[^>]*>\s*<svg', dom))
+        if total and drawn < total:
+            return None, f"그림 {total}개 중 {drawn}개만 그려졌다(CDN 에 닿지 못했나) — 동적 페이지로 만든다"
+        return freeze(dom), f"정적 빌드: 그림 {drawn}개를 미리 그려 넣었다 (브라우저 {Path(browser).name})"
+
+
 def _git_root(path: Path) -> Optional[Path]:
     """path 를 품은 git 작업 트리의 맨 위 폴더 — 없으면 None. `.git` 폴더·파일(worktree)을 위로 찾는다."""
     for p in [path, *path.parents]:
@@ -471,7 +554,16 @@ def _git_root(path: Path) -> Optional[Path]:
 def main(argv: List[str]) -> int:
     utf8_stdio()
     force = "--force" in argv
-    args = [a for a in argv if a != "--force"]
+    dynamic = "--dynamic" in argv
+    args = [a for a in argv if a not in ("--force", "--dynamic")]
+    browser_arg: Optional[str] = None
+    if "--browser" in args:
+        k = args.index("--browser")
+        if k + 1 >= len(args):
+            print(__doc__.strip(), file=sys.stderr)
+            return 2
+        browser_arg = args[k + 1]
+        del args[k:k + 2]
     out: Optional[Path] = None
     if "-o" in args:
         k = args.index("-o")
@@ -498,8 +590,19 @@ def main(argv: List[str]) -> int:
     repo = _git_root(out.resolve().parent)
     if repo:
         print(f"\n알림: 출력이 git 작업 트리({repo}) 안에 있다 — 분석하는 개발 레포라면 레포 밖 폴더로 옮긴다")
-    out.write_text(render(doc), encoding="utf-8")
-    print(f"\n빌드함 → {out.resolve().as_uri()}")
+    page = render(doc)
+    note = "동적 페이지: 열 때 CDN 의 mermaid.js 로 그린다 (--dynamic)"
+    if not dynamic:
+        browser = find_browser(browser_arg)
+        if browser:
+            static, note = prerender(page, browser, out.resolve().parent)
+            if static:
+                page = static
+        else:
+            note = "정적 빌드를 못 했다: 크로미엄 계열 브라우저(Edge·Chrome·Chromium)를 못 찾았다 — 동적 페이지로 만든다 (--browser <경로> 또는 SYSTEM_DASHBOARD_BROWSER)"
+    out.write_text(page, encoding="utf-8")
+    print(f"\n{note}")
+    print(f"빌드함 → {out.resolve().as_uri()}")
     return 0
 
 
