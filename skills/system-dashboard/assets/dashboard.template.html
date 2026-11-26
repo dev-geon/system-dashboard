@@ -54,6 +54,44 @@ a{color:var(--brand)}
 .perf-src{margin:10px 0 0;font-size:12px;color:var(--muted)}
 /* 이관 안내 — 프로젝트 단위로 옮기는 작업의 좌우 대응 지도. 왼쪽 AS IS 흰 카드 ─[이동 방식]▶ 오른쪽 TO BE 파란 카드.
    옮기지 않는 항목(유지·폐기)은 점선 화살표와 점선 빈 카드 */
+/* 테이블별 변경 사항 — 테이블마다 카드, 줄마다 구분선. 신규 줄은 옅은 파란 바탕(왼쪽 띠는 두지 않는다), 신규 테이블은 머리가 파랗다 */
+.tables{margin:16px 0 0;background:var(--surface);border:1px solid var(--line);border-radius:16px;padding:18px 20px}
+.tables h2{margin:0 0 12px;font-size:15px;font-weight:800}
+.tb-panel+.tb-panel{margin-top:14px}
+.tb-panel:focus-visible{outline:2px solid var(--brand);outline-offset:4px;border-radius:12px}
+.tb-tabs{flex-wrap:wrap;overflow-x:visible}   /* 테이블 탭은 줄을 바꿔 모두 보이게 */
+.tb-tabs button{font-family:var(--mono);font-size:13px}
+.tb-tab-st{margin-left:8px;padding:1px 7px;border-radius:999px;font-family:var(--font);font-size:11.5px;font-weight:800;border:1px solid var(--line);color:var(--muted);background:var(--surface)}
+.tb-tab-st.chg,.tb-tab-st.new{border-color:var(--brand);color:var(--brand)}
+.tb-tabs button[aria-selected="true"] .tb-tab-st{border-color:var(--on-brand);color:var(--brand);background:var(--on-brand)}
+.tb-card{border:1px solid var(--line);border-radius:12px;overflow:hidden;background:var(--surface)}
+.tb-card.new{border-color:var(--brand-fill)}
+.tb-card header{display:flex;flex-wrap:wrap;align-items:baseline;gap:4px 10px;padding:10px 14px;background:var(--bg);border-bottom:1px solid var(--line)}
+.tb-card.new header{background:var(--brand-fill);border-bottom-color:var(--brand-fill);color:var(--on-brand)}
+.tb-name{font-family:var(--mono);font-size:13.5px;font-weight:800;word-break:break-all}
+.tb-desc{font-size:12.5px;color:var(--muted)}
+.tb-card.new .tb-desc{color:var(--on-brand);opacity:.9}
+.tb-state{margin-left:auto;padding:2px 9px;border-radius:999px;font-size:12px;font-weight:800;white-space:nowrap;border:1px solid var(--line);color:var(--muted);background:var(--surface)}
+.tb-state.chg{border-color:var(--brand);color:var(--brand)}
+.tb-state.new{border-color:var(--on-brand);color:var(--brand);background:var(--on-brand)}
+.tb-card table{width:100%;border-collapse:collapse;font-size:13px}
+.tb-card tr+tr>*{border-top:1px solid var(--line)}
+.tb-card th,.tb-card td{padding:7px 10px;text-align:left;vertical-align:top;font-weight:400}
+.tb-card th{padding-left:14px;width:1%;white-space:nowrap}
+.tb-card th code{font-family:var(--mono);font-size:12.5px;background:none;padding:0;color:var(--ink)}
+.tb-card td.ty{width:1%;white-space:nowrap;font-family:var(--mono);font-size:12px;color:var(--muted)}
+.tb-card td.kd{width:1%;white-space:nowrap}
+.tb-card td.nt{color:var(--muted);font-size:12.5px}
+.tb-chip{display:inline-block;padding:1px 8px;border-radius:999px;font-size:11.5px;font-weight:800;border:1px solid var(--line);color:var(--muted)}
+.tb-chip.new{background:var(--brand-fill);border-color:var(--brand-fill);color:var(--on-brand)}
+.tb-chip.chg{border-color:var(--brand);color:var(--brand)}
+.tb-chip.del{border-color:var(--muted);color:var(--muted);text-decoration:line-through}
+.tb-card tr.new>*{background:var(--node)}
+.tb-card tr.new th code{font-weight:800;color:var(--brand)}
+.tb-card tr.new td.nt,.tb-card tr.chg td.nt{color:var(--ink)}
+.tb-card tr.del th code{text-decoration:line-through;color:var(--muted)}
+.tb-ref{display:block;margin-top:3px;font-size:12px;font-weight:700;color:var(--brand)}
+.tb-ref code{font-family:var(--mono);font-size:12px;background:none;padding:0;color:inherit}
 .move{margin:16px 0 0;background:var(--surface);border:1px solid var(--line);border-radius:16px;padding:18px 20px}
 .move h2{margin:0 0 12px;font-size:15px;font-weight:800}
 .mv-list{list-style:none;margin:0;padding:0;display:flex;flex-direction:column;gap:10px}
@@ -132,6 +170,11 @@ svg.arch-wires{position:absolute;inset:0;width:100%;height:100%;overflow:visible
 .lg-card .ico{width:12px;height:12px;margin:0}
 .lg-card.shape-predefined{border-style:dashed}
 .lg-card.added{background:var(--brand-fill);border-color:var(--brand-fill)}
+.lg-er{display:inline-block;width:24px;height:18px;border:1.5px solid var(--brand);border-radius:2px;background:linear-gradient(var(--node) 0 6px,var(--surface) 6px)}
+/* ER 다이어그램 — 새로 넣는 엔티티·필드는 TO BE 와 같은 파란색(mermaid 가 그린 뒤 markEr 가 er-new·er-added 를 붙인다) */
+.dia.er svg rect.er-new{fill:var(--brand-fill)!important;stroke:var(--on-brand)!important;stroke-width:1px!important}   /* 흰 테두리 = 줄·칸 구분선 */
+.dia.er svg text.er-new{fill:var(--on-brand)!important}   /* 굵게 하지 않는다 — mermaid 가 잰 칸 폭을 넘는다 */
+.dia.er svg g.er-added>rect.entityBox{fill:var(--brand-fill)!important;stroke:var(--brand-fill)!important}
 
 /* 범례 */
 .legend{display:flex;flex-wrap:wrap;gap:6px 16px;margin:8px 0 4px;padding:10px 0 0;border-top:1px dashed var(--line);font-size:13px;color:var(--muted)}
@@ -232,7 +275,7 @@ svg.arch-wires{position:absolute;inset:0;width:100%;height:100%;overflow:visible
 
 @media print{
   .tabs{display:none}
-  .panel[hidden]{display:block!important}
+  .panel[hidden],.tb-panel[hidden]{display:block!important}
   .panel{break-inside:avoid;margin-bottom:24px}
 }
 </style>
@@ -244,6 +287,7 @@ svg.arch-wires{position:absolute;inset:0;width:100%;height:100%;overflow:visible
 {{ASISTOBE}}
 {{COMPARE}}
 {{MOVE}}
+{{TABLES}}
 
   <section class="views" aria-label="관점">
     <div class="tabs" role="tablist" aria-label="관점 선택">{{TABS}}</div>
@@ -274,12 +318,33 @@ svg.arch-wires{position:absolute;inset:0;width:100%;height:100%;overflow:visible
 const MERMAID_URL = "https://cdn.jsdelivr.net/npm/mermaid@11.4.1/dist/mermaid.esm.min.mjs";
 const KEY = "system-dashboard:" + location.pathname;
 
-const tabs = [...document.querySelectorAll('[role="tab"]')];
-const panels = [...document.querySelectorAll('[role="tabpanel"]')];
+const tabs = [...document.querySelectorAll('.tabs:not(.tb-tabs) > [role="tab"]')];
+const panels = [...document.querySelectorAll('.panel[role="tabpanel"]')];
 const blocks = [...document.querySelectorAll("pre.mermaid")];
 const sources = blocks.map((el) => el.textContent);
 // 관점이 하나면 고를 것이 없으니 탭 줄을 숨긴다
-if (tabs.length < 2) document.querySelector(".tabs").hidden = true;
+if (tabs.length < 2) document.querySelector(".tabs:not(.tb-tabs)").hidden = true;
+
+// 테이블별 변경 사항 — 테이블마다 탭. 스크립트가 없는 뷰어에서는 카드가 차례로 쌓인다
+document.querySelectorAll("section.tables").forEach((sec) => {
+  const tt = [...sec.querySelectorAll('.tb-tabs > [role="tab"]')];
+  const pp = [...sec.querySelectorAll(".tb-panel")];
+  if (tt.length < 2) { const row = sec.querySelector(".tb-tabs"); if (row) row.hidden = true; return; }
+  const pick = (i, focus) => {
+    tt.forEach((b, k) => { b.setAttribute("aria-selected", String(k === i)); b.tabIndex = k === i ? 0 : -1; });
+    pp.forEach((p, k) => { p.hidden = k !== i; });
+    if (focus) tt[i].focus();
+  };
+  tt.forEach((b, i) => {
+    b.addEventListener("click", () => pick(i));
+    b.addEventListener("keydown", (e) => {
+      const n = tt.length;
+      const to = { ArrowRight: (i + 1) % n, ArrowLeft: (i - 1 + n) % n, Home: 0, End: n - 1 }[e.key];
+      if (to !== undefined) { e.preventDefault(); pick(to, true); }
+    });
+  });
+  pick(0);
+});
 
 let current = 0;
 try { current = Math.min(Number(localStorage.getItem(KEY)) || 0, tabs.length - 1); } catch (e) {}
@@ -301,6 +366,34 @@ tabs.forEach((t, i) => {
 });
 
 const tok = (name) => getComputedStyle(document.documentElement).getPropertyValue(name).trim();
+
+// ER 다이어그램 — 원본의 `class 엔티티,엔티티.필드 added` 대상을 그림에서 찾아 표시한다.
+// mermaid 는 엔티티를 <g id="entity-…">, 이름 글자를 #text-<g id>, 필드 글자를 #text-<g id>-attr-<n>-(type|name|key|comment),
+// 칸 바탕 rect 를 그 글자 바로 앞에 둔다
+function markEr() {
+  document.querySelectorAll("figure.dia.er").forEach((fig) => {
+    let marks = [];
+    try { marks = JSON.parse(fig.dataset.added || "[]"); } catch (e) {}
+    if (!marks.length) return;
+    const want = new Set(marks);
+    const paint = (t) => {
+      t.classList.add("er-new");
+      const r = t.previousElementSibling;
+      if (r && r.tagName.toLowerCase() === "rect") r.classList.add("er-new");
+    };
+    fig.querySelectorAll('svg g[id^="entity-"]').forEach((g) => {
+      const label = [...g.children].find((c) => c.id === "text-" + g.id);
+      const name = label ? label.textContent.trim() : "";
+      const whole = want.has(name);
+      if (whole) { g.classList.add("er-added"); label.classList.add("er-new"); }
+      [...g.querySelectorAll("text")].filter((t) => /-attr-\d+-name$/.test(t.id)).forEach((t) => {
+        if (!whole && !want.has(name + "." + t.textContent.trim())) return;
+        const prefix = t.id.replace(/-name$/, "-");
+        [...g.querySelectorAll("text")].filter((x) => x.id.startsWith(prefix)).forEach(paint);
+      });
+    });
+  });
+}
 
 async function render(mermaid) {
   // 숨은 패널에서 그리면 크기가 0 으로 잡힌다 — 전부 보이게 한 뒤 그리고 탭을 되돌린다
@@ -329,6 +422,7 @@ async function render(mermaid) {
     },
   });
   await mermaid.run({ nodes: blocks, suppressErrors: true });
+  markEr();
   // 좁은 화면에서 글자가 읽히지 않을 만큼 줄어들지 않게 한다 — 원래 폭의 75% 밑으로는 가로 스크롤
   blocks.forEach((el) => {
     const svg = el.querySelector("svg");

@@ -7,7 +7,7 @@
 
 A **one-page HTML view of how a system is put together** for Codex and Claude Code.
 
-Point it at a repository and it proposes the components it found, each with the file that proves it. You pick the views. It writes a Mermaid source file, checks it against diagram rules, and builds one HTML page: what changes (AS IS ▶ TO BE), by how much (a performance table with a real case per row), what the system looks like (a left-to-right tiered architecture), how a request flows (a flowchart with real use cases beside it), and which tickets the work belongs to.
+Point it at a repository and it proposes the components it found, each with the file that proves it. You pick the views. It writes a Mermaid source file, checks it against diagram rules, and builds one HTML page: what changes (AS IS ▶ TO BE), by how much (a performance table with a real case per row), how the data structure changes (per-table change cards), what the system looks like (a left-to-right tiered architecture), how a request flows (a flowchart with real use cases beside it), and which tickets the work belongs to.
 
 <p align="center">
   <a href="#install"><img src="https://img.shields.io/badge/▶_INSTALL-OPEN-111111?style=for-the-badge&labelColor=5B5B5B" alt="Install System Dashboard" /></a>
@@ -41,10 +41,12 @@ One HTML file in the reading order below. Dark and light themes follow the syste
 | 1 | AS IS ▶ TO BE | Split panel. AS IS states what the current approach depends on and where it fails; TO BE states what the change makes possible. No numbers here |
 | 2 | Performance table | Metric · AS IS · TO BE · change, plus an optional example column. Every number lives here; where each number came from is reported in the answer, not on the page |
 | 2a | Migration map | Only when work moves from one project (repo) to another. AS IS project ▶ TO BE project, then one row per role: white card ─[ported · merged · source changed …]▶ blue card; what stays behind is a dashed empty card |
-| 3 | Tabs | Named by chart type only: System architecture, Flowchart, Sequence diagram, Deployment architecture |
+| 2b | Table changes | Only when the data structure changes. One tab per table (the tab shows 신규 테이블 / 변경 n건 / 변경 없음, that is new table / n changes / no change); each card lists field · type · change chip · note, one row per field. New rows get a light blue background and a new table gets a blue card header. When a field points at another table, the note shows `→ TABLE.FIELD` |
+| 3 | Tabs | Named by chart type only: System architecture, Flowchart, Sequence diagram, Deployment architecture, ER diagram |
 | 3a | System architecture | Tiers laid out left to right, cards with a type icon, a bold name and a type caption. New or changed parts are blue cards. Connectors are straight horizontal and vertical lines; one card has one exit that branches per target |
 | 3b | Flowchart | Mermaid flowchart on the left; real use cases for each path on the right, matched by badge (A, B, C) |
-| 3c | Answers | Optional. For A/B runs or experiment logs: one collapsible row per question, the AS IS and TO BE answers side by side as recorded (markdown tables, lists and code render), with a meta line such as the tool path and time. An expand-all button; everything opens for printing |
+| 3c | ER diagram | Entities, their fields and the relations between them. New entities and fields are painted blue. Use table changes first when the point is which fields change; add this when the relations matter |
+| 3d | Answers | Optional. For A/B runs or experiment logs: one collapsible row per question, the AS IS and TO BE answers side by side as recorded (markdown tables, lists and code render), with a meta line such as the tool path and time. An expand-all button; everything opens for printing |
 | 4 | Jira | Ticket numbers linked to the tracker, with titles and types. Initiatives are highlighted |
 
 There is no header block, no KPI tiles, and no footer. Tabs and pictures carry the page.
@@ -64,6 +66,8 @@ There is no header block, no KPI tiles, and no footer. Tabs and pictures carry t
 - **Uncommon IT abbreviations are spelled out the first time.** KB, SSOT, TTL, PK and the rest of a fixed list are flagged until they appear as `KB(지식 베이스)` or `지식 베이스(KB)`; diagram labels use the spelled-out words instead. Domain abbreviations and code identifiers are never flagged.
 - **Architecture shows TO BE only.** Mixing a component that is being replaced with the new structure is flagged, and so is a view too wide for the screen.
 - **Answers are quoted, not edited.** Each answer sits in a fence of four or more backticks (```` answer as-is / ```` answer to-be) so headings and code inside it stay intact; the page-text rules (sources, translations, abbreviations) do not apply to quoted answers. An item without an answer fails; more than 30 items is flagged.
+- **Table changes use fixed words.** Each table needs a field column and a change column, and every change cell is one of 신규 · 변경 · 유지 · 삭제 (new · changed · kept · removed). More than eight tables is flagged.
+- **No orphans in ER diagrams either.** An entity with no relation, an entity that appears only in a relation, and an `added` mark pointing at a missing entity or field all fail.
 - **Migration maps stay at role level, ten pairs at most,** and each move uses a fixed word (포팅 · 바뀜 · 합침 · 원천 변경 · 새로 · 유지 · 폐기).
 
 ## Install
@@ -113,9 +117,9 @@ skills/system-dashboard/
 ├── SKILL.md                           # The skill: procedure, notation summary, what it never does
 ├── agents/openai.yaml                 # Codex skill metadata
 ├── references/diagram-rules.md        # D1–D9 (D8 retired), P1–P3: labels, orphans, arrows, round trips, brokers, TO BE only
-├── references/symbols.md              # F1–F4 flowchart symbols, architecture shapes, view kinds
-├── references/layout.md               # Page layout, tokens, L1–L11 (AS IS/TO BE, use cases, tables, answers, Jira, terms)
-├── assets/dashboard.template.html     # Page shell: theme tokens, tabs, architecture renderer
+├── references/symbols.md              # F1–F4 flowchart symbols, architecture shapes, ER diagrams, view kinds
+├── references/layout.md               # Page layout, tokens, L1–L12 (AS IS/TO BE, use cases, tables, table changes, answers, Jira, terms)
+├── assets/dashboard.template.html     # Page shell: theme tokens, tabs, architecture renderer, table tabs
 ├── assets/dashboard.example.md        # Starting source with every section
 ├── scripts/check_diagrams.py          # Linter: FAIL/WARN with line numbers, exit code 1 on FAIL
 └── scripts/build_dashboard.py         # Builder: re-runs the checks, then writes the HTML

@@ -112,10 +112,11 @@ A→B, B→C로 한 방향으로만 흐르게 그리면(컨베이어 벨트 증�
 - `subgraph` · `end` · `direction` · `classDef` · `class` · `style` · `linkStyle` · `click`(화면에서 무시) · `%%` 주석은 허용
 - 화살표 ID 문법(`A e1@--> B`)은 쓰지 않는다
 - 시퀀스: `sequenceDiagram` + `participant`/`actor` + `A->>B: 내용` 류 메시지 + `alt/opt/loop/par/else/end/Note/activate/deactivate/autonumber`
+- ER: `erDiagram` + 엔티티 블록 `이름["별칭"] { 타입 이름 [PK|FK|UK] ["설명"] }` + 관계 `A ||--o{ B : "라벨"` + `class 엔티티,엔티티.필드 added`. `er` 관점에서만 쓴다(`symbols.md`)
 
 ## P2 · 관점 형식
 
-- 관점 제목은 `## view: <종류> | <화면 제목>`, 종류는 `context` · `runtime` · `sequence` · `flow` · `deploy`
+- 관점 제목은 `## view: <종류> | <화면 제목>`, 종류는 `context` · `runtime` · `sequence` · `flow` · `deploy` · `er`
 - 관점마다 `mermaid` 코드 블록 정확히 1개
 - 관점은 1~5개. 같은 종류를 두 번 쓰려면 `runtime-2`처럼 뒤에 `-숫자`를 붙인다
 

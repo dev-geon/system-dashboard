@@ -19,13 +19,16 @@ asof: 2026-10-27
   - 일반 IT 약어(KB·SSOT·TTL…)는 처음 나올 때 풀어 쓴다 — KB(지식 베이스)·지식 베이스(KB). 그림 라벨에서는 풀어 쓴 낱말로(L10)
   - "move | 이관 안내" 절(프로젝트 단위 이관일 때만): "- AS IS: <프로젝트>"·"- TO BE: <프로젝트>" 두 줄 +
     항목 | AS IS | 이동 방식 | TO BE | 설명 표 + "참고:" 줄 — 성능 표 아래에 좌우 대응 지도로 나온다(references/layout.md L8)
+  - "tables | <제목>" 절(데이터 구조가 바뀔 때만): 테이블마다 "### 이름 — 설명" + 필드 | 타입 | 변경 | 설명 | 참조(선택) 표.
+    변경 칸은 신규·변경·유지·삭제. 화면은 테이블마다 탭 하나 — 이관 안내 아래·관점 탭 위(references/layout.md L12)
+  - ER 다이어그램: "view: er" + erDiagram, 새로 넣는 엔티티·필드는 "class 엔티티,엔티티.필드 added"(references/symbols.md)
   - 구조도: subgraph = 계층 칸(좌→우), 사람 ([ ]) · 앱 [ ] · 외부 [[ ]] · 저장소 [( )], 새 부분은 class … added. 카드는 링크하지 않는다
   - 흐름도: 끝 단말을 "A · …" 로 시작하고 그림 아래 "예시" 소절에 경로별 실제 사례
   - "answers | <제목>" 절(선택 — 같은 질문을 AS IS·TO BE 로 돌려 본 기록이 있을 때만): "### <질문>" + 선택 메타 줄 "- AS IS: …"·"- TO BE: …"
     + 답 원문 펜스(백틱 4개 이상 + answer as-is / answer to-be). 답은 고치지 않는다 — 관점 탭 아래·작업 Jira 위에 접는 줄로 나온다(L11)
   - "jira | <제목>" 절: "- [KEY-123](https://<사이트>.atlassian.net/browse/KEY-123) 타이틀 — 유형" 목록. 화면 맨 아래
   - 구조도는 TO BE(바뀐 뒤의 모습)만 — 대체되어 사라질 AS IS 구성요소는 그리지 않는다(D9)
-  - 규칙: references/diagram-rules.md (D1~D9), references/symbols.md (F1~F4·구조도 도형), references/layout.md (L1~L10)
+  - 규칙: references/diagram-rules.md (D1~D9), references/symbols.md (F1~F4·구조도 도형), references/layout.md (L1~L12)
 -->
 
 ## asis-tobe | 알림 발송 구조 변경
@@ -44,6 +47,24 @@ asof: 2026-10-27
 |---|---|---|---|---|
 | 주문 API 응답 시간 (p95) | 1.8초 | 0.3초 | −83% | 같은 트래픽을 다시 흘린 부하 시험에서 (예시 값) |
 | 메일 장애 시 주문 실패 | 있음 | 없음 | 해소 | 메일 서버를 멈춘 동안에도 주문이 접수됐다 (예시 값) |
+
+## tables | 테이블별 변경 사항
+
+### ORDERS — 주문 · PostgreSQL
+
+| 필드 | 타입 | 변경 | 설명 | 참조 |
+|---|---|---|---|---|
+| ID | bigint | 유지 | 주문 식별 |  |
+| STATUS | text | 유지 | 주문 상태 |  |
+| MAIL_SENT_AT | timestamptz | 삭제 | 발송 시각. 알림 이력 테이블로 옮긴다 |  |
+
+### ORDER_NOTICE (가칭) — 알림 발송 이력 · PostgreSQL
+
+| 필드 | 타입 | 변경 | 설명 | 참조 |
+|---|---|---|---|---|
+| ORDER_ID | bigint | 신규 | 어느 주문의 알림인지 | ORDERS.ID |
+| CHANNEL | text | 신규 | 알림 채널 |  |
+| SENT_AT | timestamptz | 신규 | 발송 시각 |  |
 
 ## view: runtime | 주문이 저장되고 알림이 나가는 경로
 

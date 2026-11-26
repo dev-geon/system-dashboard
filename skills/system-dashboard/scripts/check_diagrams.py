@@ -28,6 +28,7 @@ VIEW_KINDS = {
     "sequence": "시퀀스",
     "flow": "업무 흐름",
     "deploy": "배포",
+    "er": "엔티티 구조",
 }
 STRUCT_KINDS = {"context", "runtime", "deploy"}
 # 탭 이름 — 차트 이름만 쓴다(관점 제목은 패널 안 한 줄 요약)
@@ -37,6 +38,7 @@ TAB_NAMES = {
     "deploy": "배포 아키텍처",
     "sequence": "시퀀스 다이어그램",
     "flow": "플로우차트",
+    "er": "ER 다이어그램",
 }
 # 화면에 그림마다 붙는 "차트 종류 — 무엇을 읽나" 줄. 관점 이름(전체 맥락 등)만으로는 그림의 뜻이 안 읽힌다
 CHART_TYPES = {
@@ -45,6 +47,7 @@ CHART_TYPES = {
     "deploy": ("구조도", "무엇이 어디에 배포돼 있는지"),
     "sequence": ("시퀀스 다이어그램", "요청과 응답이 어떤 순서로 오가는지"),
     "flow": ("흐름도(플로우차트)", "일이 어떤 순서로, 어떤 조건에서 갈리는지"),
+    "er": ("ER 다이어그램", "어떤 데이터가 있고 서로 어떻게 이어지는지"),
 }
 LEVELS = {"context", "container", "component"}
 META_KEYS = ["title", "audience", "level", "repo", "ref", "asof"]
@@ -137,6 +140,13 @@ SEQ_SKIP = re.compile(
     re.I,
 )
 SEQ_PART_RE = re.compile(r"(participant|actor)\s+(\S+?)(?:\s+as\s+(.+))?\s*$")
+
+# ER 다이어그램(`er` 관점) — 엔티티 블록 · 속성 줄 · 관계 줄 · `class … added`(새로 넣는 엔티티·필드 표시)
+ER_NAME = r"[A-Za-z_][\w-]*"
+ER_ENTITY_RE = re.compile(r"(%s)(?:\[\s*(\"[^\"]*\"|[^\]]+?)\s*\])?\s*(\{)?\s*$" % ER_NAME)
+ER_ATTR_RE = re.compile(r"(\S+)\s+([A-Za-z_*][\w()*\[\]-]*)(?:\s+((?:PK|FK|UK)(?:\s*,\s*(?:PK|FK|UK))*))?(?:\s+\"([^\"]*)\")?\s*$")
+ER_REL_RE = re.compile(r"(%s)\s+(\|o|\|\||\}o|\}\|)(--|\.\.)(o\||\|\||o\{|\|\{)\s+(%s)\s*:\s*(\"[^\"]*\"|\S+)\s*$" % (ER_NAME, ER_NAME))
+ER_CLASS_RE = re.compile(r"class\s+(\S(?:.*\S)?)\s+added\s*;?\s*$")
 
 # L6 — 화면 글에 두지 않는 출처 식별자. 테스트 이름은 모양이 정해져 있지 않아 보지 않는다(쓰는 쪽이 챙긴다)
 SOURCE_ID_RES = [
@@ -266,6 +276,8 @@ class View:
     examples: List[Tuple[int, str]] = field(default_factory=list)   # `### 예시` 목록 — (줄, 본문)
     groups: List[Tuple[str, str]] = field(default_factory=list)     # subgraph (id, 제목) — 나온 순서
     cur_group: str = ""
+    er_attrs: Dict[str, List[str]] = field(default_factory=dict)    # ER 엔티티 id → 속성 이름들
+    er_added: List[str] = field(default_factory=list)               # `class … added` — 엔티티 id 또는 `엔티티.속성`
 
     @property
     def structural(self) -> bool:
@@ -299,6 +311,8 @@ class Doc:
     jira_items: List[Tuple[str, str, str, str]] = field(default_factory=list)   # (키, URL, 타이틀, 유형)
     answers_title: str = ""
     answers: List[Dict[str, object]] = field(default_factory=list)  # 질문별 답 전문 — line·question·meta{as,to}·text{as,to}
+    tables_title: str = ""
+    tables: List[Dict[str, object]] = field(default_factory=list)   # 테이블별 변경 — name·desc·rows[{field,type,kind,note}]
     asis: str = ""
     tobe: str = ""
     screen: List[Tuple[str, int, str]] = field(default_factory=list)   # 화면에 나오는 글 (영역, 줄, 글) — L6·L9·L10
@@ -452,7 +466,7 @@ def parse_document(path: Path) -> Doc:
         m = re.match(r"view:\s*([\w-]+)\s*(?:\|\s*(.*))?$", head)
         if m:
             vid, title = m.group(1), (m.group(2) or "").strip()
-            km = re.fullmatch(r"(context|runtime|sequence|flow|deploy)(-\d+)?", vid)
+            km = re.fullmatch(r"(context|runtime|sequence|flow|deploy|er)(-\d+)?", vid)
             if not km:
                 doc.add("FAIL", "P2", vid, lineno, f"관점 종류 `{vid}` — {' · '.join(VIEW_KINDS)} (같은 종류 두 번은 `-2`)")
                 continue
@@ -475,6 +489,9 @@ def parse_document(path: Path) -> Doc:
         elif re.match(r"asis-tobe\b", head):
             doc.ab_title = head.partition("|")[2].strip() or "AS IS ▶ TO BE"
             _read_asis_tobe(lineno, body, doc)
+        elif re.match(r"tables\b", head):
+            doc.tables_title = head.partition("|")[2].strip() or "테이블별 변경 사항"
+            _read_tables(lineno, body, doc)
         elif re.match(r"answers\b", head):
             doc.answers_title = head.partition("|")[2].strip() or "질문별 답"
             _read_answers(lineno, body, doc)
@@ -662,6 +679,65 @@ def _read_compare(lineno: int, body: List[Tuple[int, str]], doc: Doc) -> None:
     doc.cmp_head, doc.cmp_rows = head, data
     doc.screen.append(("compare", row_lines[0], " | ".join(head)))
     doc.screen.extend(("compare", ln_no, " | ".join(r)) for ln_no, r in zip(row_lines[1:], data))
+
+
+TABLE_KINDS = ["신규", "변경", "유지", "삭제"]
+TABLES_MAX = 8
+
+
+def _read_tables(lineno: int, body: List[Tuple[int, str]], doc: Doc) -> None:
+    """`## tables` 테이블별 변경 사항 — 테이블(엔티티)마다 `### 이름 — 한 줄 설명` + `| 필드 | 타입 | 변경 | 설명 |` 표.
+    `참조`(또는 `매핑`) 열은 선택 — 그 필드가 가리키는 `테이블.필드` 를 적으면 설명 아래 `→ 테이블.필드` 로 보인다.
+    변경 칸은 신규·변경·유지·삭제 중 하나. 화면은 테이블마다 카드 하나 — 바뀌는 줄만 색이 다르다."""
+    cur: Optional[Dict[str, object]] = None
+    head: Optional[List[str]] = None
+    for ln_no, ln in body:
+        t = ln.strip()
+        hm = re.match(r"###\s+(.+)$", t)
+        if hm:
+            name, _, desc = hm.group(1).partition(" — ")
+            cur = {"line": ln_no, "name": name.strip().strip("`"), "desc": desc.strip(), "rows": []}
+            head = None
+            doc.tables.append(cur)
+            if desc.strip():
+                doc.screen.append(("tables", ln_no, desc.strip()))
+            continue
+        if not t.startswith("|"):
+            continue
+        cells = [c.strip() for c in t.strip("|").split("|")]
+        if all(re.fullmatch(r":?-{3,}:?", c) for c in cells):
+            continue
+        if cur is None:
+            doc.add("FAIL", "P2", "tables", ln_no, "표 앞에 `### 테이블 이름 — 설명` 줄이 없다")
+            return
+        if head is None:
+            head = cells
+            if not any(re.search(r"필드|컬럼|열|속성", h) for h in head) or not any(re.search(r"변경|구분", h) for h in head):
+                doc.add("FAIL", "P2", "tables", ln_no, "머리줄에 `필드` 열과 `변경` 열이 있어야 한다 — `| 필드 | 타입 | 변경 | 설명 |`")
+                return
+            continue
+        if len(cells) != len(head):
+            doc.add("FAIL", "P2", "tables", ln_no, f"표 열 수가 다르다 — 머리 {len(head)}칸, `{' | '.join(cells)}` {len(cells)}칸")
+            return
+
+        def pick(pattern: str) -> str:
+            i = next((k for k, h in enumerate(head or []) if re.search(pattern, h)), None)
+            return cells[i] if i is not None else ""
+
+        row = {"field": pick(r"필드|컬럼|열|속성").strip("`"), "type": pick(r"타입|형식|자료형"),
+               "kind": pick(r"변경|구분"), "note": pick(r"설명|비고"), "ref": pick(r"참조|매핑").strip("`")}
+        if row["kind"] not in TABLE_KINDS:
+            doc.add("FAIL", "P2", "tables", ln_no, f"변경 칸 `{row['kind']}` — {' · '.join(TABLE_KINDS)} 중 하나")
+        cur["rows"].append(row)   # type: ignore[union-attr]
+        if row["note"]:
+            doc.screen.append(("tables", ln_no, row["note"]))
+    if not doc.tables:
+        doc.add("FAIL", "P2", "tables", lineno, "테이블이 없다 — `### 이름 — 설명` + `| 필드 | 타입 | 변경 | 설명 |` 표")
+    for tb in doc.tables:
+        if not tb["rows"]:
+            doc.add("FAIL", "P2", "tables", int(tb["line"]), f"`{tb['name']}` 에 필드 줄이 없다")   # type: ignore[call-overload]
+    if len(doc.tables) > TABLES_MAX:
+        doc.add("WARN", "P2", "tables", lineno, f"테이블 {len(doc.tables)}개 — {TABLES_MAX}개 이하로, 바뀌는 것과 그 이웃만 싣는다")
 
 
 MOVE_KINDS = ["포팅", "바뀜", "합침", "원천 변경", "새로", "유지", "폐기"]
@@ -871,6 +947,16 @@ def check_view(view: View, doc: Doc) -> None:
         doc.add("FAIL", "P3", view.id, view.code_line, "애니메이션(`animate`)은 쓰지 않는다")
 
     fm = FC_HEADER_RE.fullmatch(header)
+    if header.startswith("erDiagram"):
+        view.diagram = "er"
+        if view.kind != "er":
+            doc.add("FAIL", "P2", view.id, view.code_line + first, f"`{view.kind}` 관점에 erDiagram — `er` 관점에서만 쓴다")
+        _parse_er(view, body, doc)
+        _check_er(view, doc)
+        return
+    if view.kind == "er":
+        doc.add("FAIL", "P2", view.id, view.code_line + first, "er 관점은 erDiagram 으로 그린다")
+        return
     if header.startswith("sequenceDiagram"):
         view.diagram = "sequence"
         if view.kind != "sequence":
@@ -880,7 +966,7 @@ def check_view(view: View, doc: Doc) -> None:
         return
     if not fm:
         doc.add("FAIL", "P1", view.id, view.code_line + first,
-                f"`{header}` — `flowchart TB|LR` 또는 `sequenceDiagram` 만 쓴다")
+                f"`{header}` — `flowchart TB|LR` · `sequenceDiagram` · `erDiagram`(er 관점) 만 쓴다")
         return
     view.diagram, view.direction = "flowchart", fm.group(2)
     if view.kind == "sequence":
@@ -890,6 +976,76 @@ def check_view(view: View, doc: Doc) -> None:
                 f"방향 `{view.direction}` — 위→아래(TB) 또는 왼→오른쪽(LR)만")
     _parse_flowchart(view, body, doc)
     _check_flowchart(view, doc)
+
+
+def _parse_er(view: View, lines: List[str], doc: Doc) -> None:
+    """erDiagram 의 일부만 읽는다 — `이름["별칭"] { 타입 이름 PK "설명" }` 블록, `A ||--o{ B : 라벨` 관계,
+    `class 엔티티,엔티티.속성 added`(새로 넣는 것 — 빌드 때 그림에서 파랗게 칠하고 mermaid 로는 넘기지 않는다)."""
+    cur: Optional[str] = None
+    for off, raw in enumerate(lines):
+        lineno = view.code_line + off
+        s = raw.strip()
+        if not s or s.startswith("%%"):
+            continue
+        if cur is not None:
+            if s == "}":
+                cur = None
+                continue
+            am = ER_ATTR_RE.fullmatch(s)
+            if not am:
+                doc.add("FAIL", "P1", view.id, lineno, f"읽을 수 없는 속성 줄 `{s}` — `타입 이름 [PK|FK|UK] [\"설명\"]`")
+                continue
+            view.er_attrs[cur].append(am.group(2))
+            if am.group(4):
+                doc.screen.append(("label", lineno, am.group(4)))
+            continue
+        cm = ER_CLASS_RE.fullmatch(s)
+        if cm:
+            view.er_added.extend(x.strip() for x in cm.group(1).split(",") if x.strip())
+            continue
+        rm = ER_REL_RE.fullmatch(s)
+        if rm:
+            a, b, label = rm.group(1), rm.group(5), _unquote(rm.group(6))
+            for eid in (a, b):
+                view.nodes.setdefault(eid, Node(eid, eid, "entity", eid, lineno))
+                view.er_attrs.setdefault(eid, [])
+            view.edges.append(Edge(a, b, "relation", label, False, lineno))
+            continue
+        em = ER_ENTITY_RE.fullmatch(s)
+        if em:
+            eid = em.group(1)
+            label = _unquote(em.group(2)) if em.group(2) else eid
+            node = view.nodes.get(eid)
+            if node is None:
+                view.nodes[eid] = Node(eid, label, "entity", s, lineno, defined=True)
+            else:
+                node.defined = True
+                if em.group(2):
+                    node.label = label
+            view.er_attrs.setdefault(eid, [])
+            if em.group(3):
+                cur = eid
+            continue
+        doc.add("FAIL", "P1", view.id, lineno, f"읽을 수 없는 ER 문장 `{s}`")
+    if cur is not None:
+        doc.add("FAIL", "P1", view.id, view.code_line + len(lines) - 1, f"`{cur}` 블록이 `}}` 로 닫히지 않았다")
+
+
+def _check_er(view: View, doc: Doc) -> None:
+    linked = {x for e in view.edges for x in (e.src, e.dst)}
+    for n in view.nodes.values():
+        if not n.defined:
+            doc.add("FAIL", "P1", view.id, n.line, f"`{n.id}` — 관계에만 나오고 엔티티 블록이 없다")
+        if len(view.nodes) > 1 and n.id not in linked:
+            doc.add("FAIL", "D2", view.id, n.line, f"`{n.label}` — 다른 엔티티와 이어진 관계가 없다")
+    if len(view.nodes) > MAX_NODES:
+        doc.add("WARN", "D3", view.id, view.line, f"엔티티 {len(view.nodes)}개 — {MAX_NODES}개 이하로 나눈다")
+    for ref in view.er_added:
+        ent, _, attr = ref.partition(".")
+        if ent not in view.nodes:
+            doc.add("FAIL", "P1", view.id, view.code_line, f"`class {ref} added` — 엔티티 `{ent}` 가 없다")
+        elif attr and attr not in view.er_attrs.get(ent, []):
+            doc.add("FAIL", "P1", view.id, view.code_line, f"`class {ref} added` — `{ent}` 에 속성 `{attr}` 가 없다")
 
 
 def _check_sequence(view: View, doc: Doc) -> None:

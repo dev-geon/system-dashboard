@@ -279,6 +279,14 @@ def legend(view: View) -> str:
                     f'<span class="it"><svg class="ar" viewBox="0 0 34 10" aria-hidden="true">{ARROW_SVG[key]}'
                     f'<path d="M26 1 L33 5 L26 9 Z" fill="currentColor"/></svg>{name} (부르는 쪽 → 받는 쪽)</span>'
                 )
+    elif view.diagram == "er":
+        items = ['<span class="it"><span class="lg-er"></span>엔티티(위 이름 · 아래 필드)</span>',
+                 '<span class="it"><svg class="ar" viewBox="0 0 34 10" aria-hidden="true">'
+                 '<line x1="1" y1="5" x2="33" y2="5" stroke="currentColor" stroke-width="1.5"/>'
+                 '<path d="M27 1 L33 5 L27 9 M27 5 L33 1 M27 5 L33 9" fill="none" stroke="currentColor" stroke-width="1.2"/>'
+                 '</svg>관계 (갈라진 쪽이 여러 건)</span>']
+        if view.er_added:
+            items.append('<span class="it"><span class="lg-card added"></span>새로 넣는 엔티티·필드</span>')
     elif view.diagram == "sequence":
         items = [
             f'<span class="it"><svg class="ar" viewBox="0 0 34 10" aria-hidden="true">{ARROW_SVG["request"]}'
@@ -324,13 +332,38 @@ def cases(view: View) -> str:
             + "".join(cards) + "</ul></div>")
 
 
+ER_CLASS_LINE = re.compile(r"^\s*class\s+.*\badded\s*;?\s*$")
+
+
+def er_figure_attrs(view: View) -> "tuple[str, str]":
+    """ER 관점 — mermaid 로 넘길 소스(`class … added` 줄은 뺀다)와, 그린 뒤 파랗게 칠할 대상 목록.
+    대상은 `엔티티 이름` 또는 `엔티티 이름.속성` — 그림에는 별칭이 찍히므로 별칭으로도 함께 넣는다."""
+    code = "\n".join(ln for ln in v_lines(view) if not ER_CLASS_LINE.match(ln))
+    marks: List[str] = []
+    for ref in view.er_added:
+        ent, dot, attr = ref.partition(".")
+        names = {ent}
+        if ent in view.nodes:
+            names.add(view.nodes[ent].label)
+        marks.extend(sorted(n + dot + attr for n in names))
+    return code, json.dumps(marks, ensure_ascii=False)
+
+
+def v_lines(view: View) -> List[str]:
+    return view.code.strip().split("\n")
+
+
 def panels(doc: Doc) -> str:
     out = []
     total = len(doc.views)
     for i, v in enumerate(doc.views, 1):
-        # 구조도는 계층 띠 + 카드로 직접 그리고, 흐름도·시퀀스는 Mermaid 로 그린다
+        # 구조도는 계층 띠 + 카드로 직접 그리고, 흐름도·시퀀스·ER 은 Mermaid 로 그린다
+        fig_cls, fig_attr, code = "dia", "", v.code.strip()
+        if v.diagram == "er":
+            code, marks = er_figure_attrs(v)
+            fig_cls, fig_attr = "dia er", f' data-added="{esc(marks)}"'
         figure = arch(v) if v.structural else (
-            f'<figure class="dia"><pre class="mermaid">{esc(v.code.strip())}</pre>\n'
+            f'<figure class="{fig_cls}"{fig_attr}><pre class="mermaid">{esc(code)}</pre>\n'
             '        <p class="dia-note" hidden>다이어그램 라이브러리(mermaid.js)를 불러오지 못해 소스를 그대로 보여 줍니다. '
             '인터넷 연결을 확인하세요.</p></figure>')
         # 흐름도에 예시가 있으면 그림은 왼쪽, 경로별 예시는 오른쪽에 나란히 둔다
@@ -407,6 +440,48 @@ def move(doc: Doc) -> str:
             f'{head}<ol class="mv-list">{"".join(rows)}</ol>{note}</section>')
 
 
+TABLE_KIND_CLS = {"신규": "new", "변경": "chg", "유지": "keep", "삭제": "del"}
+
+
+def tables(doc: Doc) -> str:
+    """`## tables` 테이블별 변경 사항 — 테이블마다 탭 하나(관점 탭처럼 눌러서 넘겨 본다). 줄마다 필드 · 타입 · 변경 칩 · 설명, 바뀌는 줄만 색이 다르다.
+    전부 신규면 '신규 테이블', 바뀌는 줄이 하나라도 있으면 '변경', 없으면 '변경 없음' 을 카드 머리에 붙인다."""
+    if not doc.tables:
+        return ""
+    tabs_html, panels_html = [], []
+    for i, tb in enumerate(doc.tables):
+        rows = tb["rows"]   # type: ignore[index]
+        kinds = [r["kind"] for r in rows]   # type: ignore[union-attr]
+        if kinds and all(k == "신규" for k in kinds):
+            state, state_cls = "신규 테이블", "new"
+        elif any(k != "유지" for k in kinds):
+            n = sum(1 for k in kinds if k != "유지")
+            state, state_cls = f"변경 {n}건", "chg"
+        else:
+            state, state_cls = "변경 없음", "keep"
+        trs = []
+        for r in rows:   # type: ignore[union-attr]
+            cls = TABLE_KIND_CLS.get(r["kind"], "keep")
+            chip = f'<span class="tb-chip {cls}">{esc(r["kind"])}</span>'
+            trs.append(f'<tr class="{cls}"><th scope="row"><code>{esc(r["field"])}</code></th>'
+                       f'<td class="ty">{esc(r["type"])}</td><td class="kd">{chip}</td>'
+                       f'<td class="nt">{inline(r["note"])}'
+                       + (f'<span class="tb-ref">→ <code>{esc(r["ref"])}</code></span>' if r.get("ref") else "")
+                       + '</td></tr>')
+        desc = f'<span class="tb-desc">{inline(str(tb["desc"]))}</span>' if tb["desc"] else ""
+        name = esc(str(tb["name"]))
+        # 탭은 테이블 이름 + 상태(신규 테이블 · 변경 n건 · 변경 없음) — 어느 테이블이 바뀌는지 탭 줄에서 먼저 읽힌다
+        tabs_html.append(f'<button role="tab" id="tbtab-{i}" aria-controls="tbpanel-{i}" aria-selected="false" tabindex="-1">'
+                         f'{name}<span class="tb-tab-st {state_cls}">{state}</span></button>')
+        panels_html.append(f'<div class="tb-panel" role="tabpanel" id="tbpanel-{i}" aria-labelledby="tbtab-{i}" tabindex="0">'
+                           f'<article class="tb-card {state_cls}"><header><span class="tb-name">{name}</span>'
+                           f'{desc}<span class="tb-state {state_cls}">{state}</span></header>'
+                           f'<table><tbody>{"".join(trs)}</tbody></table></article></div>')
+    return (f'  <section class="tables" aria-label="{esc(doc.tables_title)}"><h2>{esc(doc.tables_title)}</h2>'
+            f'<div class="tabs tb-tabs" role="tablist" aria-label="테이블 선택">{"".join(tabs_html)}</div>'
+            f'{"".join(panels_html)}</section>')
+
+
 ANSWER_SIDES = (("as-is", "AS IS", "as"), ("to-be", "TO BE", "to"))
 
 
@@ -455,6 +530,7 @@ def render(doc: Doc) -> str:
         "ASISTOBE": asis_tobe(doc),
         "COMPARE": compare(doc),
         "MOVE": move(doc),
+        "TABLES": tables(doc),
         "ANSWERS": answers(doc),
         "JIRA": jira(doc),
     }
@@ -507,7 +583,7 @@ def freeze(dom: str) -> str:
     """헤드리스 브라우저가 그린 DOM → 정적 페이지. 탭 패널의 hidden 을 풀어 스크립트가 없는 뷰어는 전부 차례로 보고,
     구조도 칸은 그린 폭으로 고정해 선과 카드가 어긋나지 않게 한다."""
     page = dom if dom.lstrip().lower().startswith("<!doctype") else "<!doctype html>\n" + dom
-    page = re.sub(r'(<div class="panel" role="tabpanel"[^>]*?)\s+hidden(?:="")?(?=[\s>])', r"\1", page)
+    page = re.sub(r'(<div class="(?:tb-)?panel" role="tabpanel"[^>]*?)\s+hidden(?:="")?(?=[\s>])', r"\1", page)
 
     def fix_canvas(m: "re.Match[str]") -> str:
         tag = m.group(0)
